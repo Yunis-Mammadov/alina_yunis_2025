@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 
-const PASSWORD = "1234";
+const PASSWORD = "1708";
 
 export default function Login({ onLogin }) {
     const [password, setPassword] = useState("");
