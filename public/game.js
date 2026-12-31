@@ -197,11 +197,19 @@ function archive(){
  const file=add('input','')
  file.type='file';file.accept='.json';file.hidden=true
  action('Albomu bərpa et',()=>file.click())
- file.onchange=async()=>{
-  const y=year.value
-  if(!file.files.length)return
+ file.onchange=()=>restoreAlbum(file.files[0])
+ if(location.hash==='#local-album')action('Bu kompüterdən albomu götür',async()=>{
   try{
-   const imported=JSON.parse(await file.files[0].text())
+   const response=await fetch('http://127.0.0.1:3068/album',{cache:'no-store',referrerPolicy:'no-referrer'})
+   if(!response.ok)throw Error()
+   await restoreAlbum(await response.blob())
+  }catch{add('p','Lokal yedək tapılmadı. Fayldan bərpa edə bilərsiniz.')}
+ })
+ async function restoreAlbum(source){
+  const y=year.value
+  if(!source)return
+  try{
+   const imported=JSON.parse(await source.text())
    if(!file.isConnected||!modal.open)return
    if(String(imported.year)!==y)throw Error('İl uyğun gəlmir.')
    const pages=imported.pages
