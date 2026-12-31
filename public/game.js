@@ -6,6 +6,75 @@ const now=new Date().getFullYear()
 for(let y=now;y>=Math.min(now,2025);y--)year.add(new Option(y,y))
 const read=y=>JSON.parse(localStorage.getItem('biz-'+y)||'{}')
 const albums=new Map()
+function paired(){
+ return location.hostname==='alina-yunis-2025.vercel.app'&&!!localStorage.getItem('album-device')
+}
+function pageContent(p){
+ return {note:p.note||'',photos:p.photos||[p.photo].filter(Boolean),...(p.lastShot?{lastShot:p.lastShot}:{})}
+}
+async function syncPage(y,i,local){
+ const headers={Authorization:'Bearer '+localStorage.getItem('album-device')}
+ const url='/api/album?year='+y+'&month='+i
+ const request=async opts=>{
+  const response=await fetch(url,{headers,cache:'no-store',signal:AbortSignal.timeout(25000),...opts})
+  if(!response.ok)throw Error(String(response.status))
+  return response.json()
+ }
+ if(local?._version)headers['X-Version']=local._version
+ const remote=await request({})
+ if(remote.same&&!local._dirty)return local
+ if(!local&&!remote.page)return null
+ if(!local||remote.page&&local._version&&!local._dirty)return {...remote.page,_version:remote.version}
+ const page=pageContent(local)
+ if(remote.page){
+  const other=remote.page
+  if(JSON.stringify(page)===JSON.stringify(other))return {...page,_version:remote.version}
+  const known=new Set([...page.photos,page.lastShot])
+  for(const url of other.photos)if(!known.has(url)){page.photos.push(url);known.add(url)}
+  if(other.lastShot&&!known.has(other.lastShot)){
+   if(page.lastShot)page.photos.push(other.lastShot)
+   else page.lastShot=other.lastShot
+  }
+  if(other.note&&!page.note.includes(other.note))page.note=[page.note,other.note].filter(Boolean).join('\n')
+ }
+ const version=remote.same?local._version:remote.version
+ const result=await request({method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({page,version})})
+ return {...page,_version:result.version}
+}
+let syncRunning=false
+async function syncAlbum(single){
+ if(!paired()||syncRunning)return
+ syncRunning=true
+ const y=year.value, pages={...data.pages}
+ const queue=single===undefined?Array.from({length:12},(_,i)=>i):[single]
+ busy(true)
+ const status=document.getElementById('cloud')
+ status.textContent='☁ Albom yenilənir…'
+ try{
+  const failures=[]
+  async function worker(){
+   while(queue.length){
+    const i=queue.shift()
+    try{
+     const page=await syncPage(y,i,pages[i])
+     if(page)pages[i]=page
+    }catch(e){failures.push(e.message)}
+   }
+  }
+  await Promise.all([worker(),worker(),worker()])
+  if(Object.keys(pages).length){
+   await photoStore(y,pages)
+   albums.set(y,pages)
+   const changes={pages}
+   if(albumComplete(pages))changes[0]=months.map((m,i)=>m+' — '+(pages[i].note||'📷')).join('\n')
+   if(!persist(changes))throw Error()
+  }
+  status.textContent=failures.length||Object.values(pages).some(p=>p._dirty)?'⚠ Yenidən sinxronlaşdır':'☁ '+Object.values(pages).reduce((n,p)=>n+picturesOf(p).length,0)+' foto · Yenilə'
+  if(modal.open&&bodyText.querySelector('.map'))album()
+ }catch{status.textContent='⚠ Yenidən sinxronlaşdır'}
+ finally{busy(false);syncRunning=false}
+}
+
 function photoStore(y,pages){
  return new Promise((resolve,reject)=>{
   const open=indexedDB.open('bir-il-de-biz',1)
@@ -44,6 +113,7 @@ async function loadYear(){
   }
   refresh()
   busy(false)
+  if(paired())await syncAlbum()
  }catch(err){
   if(read(y).hasAlbum&&!albums.has(y)){
    alert('Albom açıla bilmədi. Brauzer məlumatlarını silmədən səhifəni yenidən açın.')
@@ -87,6 +157,14 @@ tree.title='Xatirə yolkamız'
 tree.setAttribute('aria-label',tree.title)
 tree.onclick=treeMenu
 room.append(tree)
+if(paired()){
+ const cloud=document.createElement('button')
+ cloud.id='cloud';cloud.onclick=()=>syncAlbum()
+ document.querySelector('main').append(cloud)
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&!modal.open&&!year.disabled&&data&&!syncRunning)syncAlbum()
+ })
+}
 year.onchange=loadYear
 loadYear()
 setInterval(()=>paint(art,count,win),80)
@@ -248,7 +326,7 @@ function archive(){
      albums.set(y,clean)
      const changes={}
      if(albumComplete(clean))changes[0]=months.map((m,i)=>m+' — '+(clean[i].note||'📷')).join('\n')
-     if(persist(changes))album()
+     if(persist(changes)){album();if(paired())await syncAlbum()}
     }catch{alert('Albom saxlanmadı. Yedək faylını saxlayın.')}
     finally{busy(false)}
    })
@@ -428,6 +506,7 @@ function month(i){
    if(!note.value.trim()&&!photos.length&&!shot){note.focus();return}
    draft.note=note.value.trim()
    const pages={...data.pages,[i]:shot?{...draft,lastShot:shot}:draft}
+   pages[i]._dirty=true
    const complete=albumComplete(pages)
    const first=complete&&!data[0]
    if(window.indexedDB){
@@ -444,6 +523,7 @@ function month(i){
    const changes={pages}
    if(complete)changes[0]=months.map((m,k)=>m+' — '+(pages[k].note||'📷')).join('\n')
    if(!persist(changes))return
+   if(paired())await syncAlbum(i)
    if(first){
     if(count===6)finale()
     else{

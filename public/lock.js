@@ -1,3 +1,8 @@
+const pair=location.hash.match(/^#pair=([a-f0-9]{48})$/)
+if(pair){
+ localStorage.setItem('album-device',pair[1])
+ history.replaceState(null,'',location.pathname)
+}
 const form=document.querySelector('#unlock')
 const field=form.querySelector('input')
 const feedback=form.querySelector('output')
