@@ -29,7 +29,42 @@ dialog{max-height:90dvh}dialog h2{margin:10px 0 18px}
  #activities button{margin:0;padding:10px 3px;min-height:54px;font-size:clamp(12px,3.4vw,15px)}
  dialog button{min-height:44px}
  input,textarea{font-size:16px}
-}</style>
+}.pick{display:block;border:1px dashed #ffa794;color:#ffe1af;border-radius:14px;padding:16px;margin:14px 0;cursor:pointer;background:#542339}
+.gallery,.films{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gallery button{font-size:12px;padding:5px}
+dialog.cinema{width:min(920px,96vw)}
+.films{grid-template-columns:repeat(auto-fit,minmax(min(135px,43%),1fr));margin-bottom:16px}
+.films button{padding:5px;margin:0;overflow:hidden;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.poster{width:100%;aspect-ratio:2/3;background-size:cover;border-radius:8px}
+.films strong{color:#ffcf86}
+.cinema #close{z-index:3}dialog img.poster{object-fit:cover;max-width:none;display:block;border:0;margin:0 0 6px;animation:none;height:auto;aspect-ratio:2/3}
+.winners{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:370px;margin:16px auto;color:#ffdb9e}
+.winners img.poster{margin:8px 0}
+.cinema h3{border-top:1px solid #875065;padding-top:20px}
+.cinema .films button{min-width:0;overflow-wrap:anywhere}
+.cinema h2{font-size:clamp(18px,4vw,26px)}dialog.winter{
+ width:min(700px,96vw);border:2px solid #dfb476;padding:28px 18px 20px;
+ background:radial-gradient(circle at 0 0,#22625588,transparent 40%),radial-gradient(circle at 90% 100%,#90354777,transparent 45%),linear-gradient(#162540,#24182c);
+ box-shadow:0 18px 70px #090917cc
+}
+.winter:before{content:'';display:block;position:absolute;inset:0 0 auto;height:24px;background:radial-gradient(circle at 9px 10px,#fff9be 2px,#f9ad4855 4px,transparent 10px),radial-gradient(circle at 31px 14px,#ff897e 2px,#ff6c6633 5px,transparent 10px);background-size:44px 24px}
+.winter:after{content:'❄  ✦  🎄  ✦  ❄';display:block;letter-spacing:6px;color:#ffda9a;margin-top:16px}
+.winter::backdrop{background:radial-gradient(circle at 8px 9px,#ffeedd80 1px,transparent 2px) 0 0/79px 99px,radial-gradient(circle at 34px 22px,#ffffff70 1px,transparent 2px) 0 0/57px 63px,#0e1025df;animation:snowfall 14s linear infinite}
+@keyframes snowfall{to{background-position:0 198px,0 189px,0 0}}
+@media(prefers-reduced-motion:reduce){.winter::backdrop{animation:none}}
+.winter .map{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.winter .map button{margin:0;position:relative;overflow:hidden;background:#163e42;border-color:#547671;padding:12px 2px}
+.winter .map .visited{background:#7c3145;border-color:#f9c982}
+.winter .map img{width:90%;aspect-ratio:4/3;object-fit:cover;border:0;margin:0 auto 7px}
+.winter .map small{position:absolute;top:12px;right:6%;color:white;background:#191829cb;border-radius:6px;padding:3px}
+.winter .gallery{grid-template-columns:repeat(auto-fit,minmax(min(140px,45%),1fr));gap:14px;padding:6px 2px 12px}
+.winter .gallery:empty{display:none}
+.winter .gallery button{margin:0 auto;width:100%;max-width:250px;background:#fff2da;color:#982e46;padding:7px;border:0;border-radius:4px;box-shadow:0 6px 12px #09071c66;transform:rotate(-1.5deg);font-weight:bold}
+.winter .gallery button:nth-child(even){transform:rotate(1.5deg)}
+.winter .gallery img{width:100%;max-width:none;aspect-ratio:1;object-fit:cover;margin:0 0 6px;border:0;border-radius:2px}
+.winter.zoomed img{max-width:100%;width:auto;max-height:56dvh;object-fit:contain;touch-action:pan-y}
+.winter textarea{background:#fff5e6;color:#332635}
+.winter .pick{background:#174844;border:1px dashed #ffda92}#tree{left:16.5%;top:40%;width:19%;height:52%;padding:0}#tree:after{display:none}#tree:hover{background:#ffcf8610}</style>
 <main><header><b>ALİNA ♥ YUNİS</b><h1>Bir il də biz</h1><div><select id="year" aria-label="İl"></select><button onclick="archive()">Arxiv</button></div></header>
 <section id="room"><canvas id="art" width="360" height="200"></canvas></section>
 <footer><b id="score"></b><small>Əşya seçin, xatirənizi bölüşün və yolkanı bəzəyin.</small><button onclick="finale()">★ Final</button></footer><nav id="activities"></nav></main>

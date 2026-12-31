@@ -1,32 +1,96 @@
 const items=[
  ['📖','12 ayımız',34,85],['🎁','Eyni fikirdəyik?',13,78],
- ['♥','İlin filmi',83,43],['🧸','Söhbət vaxtı',89,78],
+ ['♥','Film mükafatları',83,43],['🧸','Söhbət vaxtı',89,78],
  ['💌','Məktublar',66,84],['','Zaman kapsulu',81,16]]
 const now=new Date().getFullYear()
 for(let y=now;y>=Math.min(now,2025);y--)year.add(new Option(y,y))
 const read=y=>JSON.parse(localStorage.getItem('biz-'+y)||'{}')
-let data,count,win=false
+const albums=new Map()
+function photoStore(y,pages){
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('bir-il-de-biz',1)
+  open.onupgradeneeded=()=>open.result.createObjectStore('albums')
+  open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result
+   const tx=db.transaction('albums',pages?'readwrite':'readonly')
+   const store=tx.objectStore('albums')
+   const request=pages?store.put(pages,y):store.get(y)
+   tx.oncomplete=()=>{db.close();resolve(request.result)}
+   tx.onabort=()=>{db.close();reject(tx.error)}
+  }
+ })
+}
+function busy(value){
+ document.querySelector('main').inert=value
+ modal.inert=value
+}
+async function loadYear(){
+ const y=year.value
+ if(!window.indexedDB){refresh();return}
+ busy(true)
+ try{
+  const old=read(y)
+  const pages=await photoStore(y)
+  if(pages){
+   albums.set(y,pages)
+  }else if(old.pages){
+   await photoStore(y,old.pages)
+   albums.set(y,old.pages)
+  }else if(old.hasAlbum)throw Error('Missing album')
+  if(albums.has(y)&&old.pages){
+   delete old.pages
+   localStorage.setItem('biz-'+y,JSON.stringify({...old,hasAlbum:true}))
+  }
+  refresh()
+  busy(false)
+ }catch(err){
+  if(read(y).hasAlbum&&!albums.has(y)){
+   alert('Albom açıla bilmədi. Brauzer məlumatlarını silmədən səhifəni yenidən açın.')
+   return
+  }
+  refresh()
+  busy(false)
+  alert('Foto yaddaşı açıla bilmədi. Əvvəlki fotolar saxlanılıb. Arxivdən yedək nüsxə yükləyə bilərsiniz.')
+ }
+}
+let data,count=0,win=false
 function refresh(){
  data=read(year.value)
+ if(albums.has(year.value))data.pages=albums.get(year.value)
  count=items.filter((_,i)=>data[i]).length
  win=!!data.final
  score.textContent=count+' / 6 bəzək'
- document.querySelectorAll('#room button,#activities button').forEach((b,i)=>b.className=data[i%6]?'done':'')
+ document.querySelectorAll('#room button:not(#tree),#activities button').forEach((b,i)=>b.className=data[i%6]?'done':'')
 }
 items.forEach(([icon,title,x,y],i)=>{
  const b=document.createElement('button')
  b.textContent=icon;b.title=title;b.setAttribute('aria-label',title)
  b.style.cssText='left:'+x+'%;top:'+y+'%;min-width:10%;min-height:16%'
- b.onclick=()=>i===1?duet():data[i]?review(i):play(i)
+ b.onclick=()=>i===1||i===3?play(i):data[i]?review(i):play(i)
  room.append(b)
  const label=document.createElement('button')
- label.textContent=(icon||'🕰️')+' '+title;label.onclick=()=>b.click();activities.append(label)
+ label.textContent=(icon||'🕰️')+' '+title;label.onclick=b.onclick;activities.append(label)
 })
-year.onchange=refresh
-refresh()
+function treeMenu(){
+ show('Xatirə yolkamız 🎄',count+' / 6 bəzək · '+year.value)
+ items.forEach(([icon,title],i)=>{
+  const saved=!!data[i]
+  action((saved?'✓ ':'＋ ')+(icon||'🕰️')+' '+title,()=>saved?review(i):play(i))
+ })
+ if(count===6)action('★ Final',finale)
+}
+const tree=document.createElement('button')
+tree.id='tree'
+tree.title='Xatirə yolkamız'
+tree.setAttribute('aria-label',tree.title)
+tree.onclick=treeMenu
+room.append(tree)
+year.onchange=loadYear
+loadYear()
 setInterval(()=>paint(art,count,win),80)
 function show(title,msg=''){
- clearTimeout(timer);modal.scrollTop=0;heading.textContent=title
+ modal.classList.remove('cinema','winter','zoomed');clearTimeout(timer);modal.scrollTop=0;heading.classList.remove('goals');heading.textContent=title
  bodyText.replaceChildren()
  add('p',msg)
  if(!modal.open)modal.showModal()
@@ -41,7 +105,12 @@ function save(key,value){
  if(key!=='final'&&count===6)finale()
 }
 function persist(changes){
- try{localStorage.setItem('biz-'+year.value,JSON.stringify({...data,...changes}))}
+ const record={...data,...changes}
+ if(albums.has(year.value)){
+  delete record.pages
+  record.hasAlbum=true
+ }
+ try{localStorage.setItem('biz-'+year.value,JSON.stringify(record))}
  catch{alert('Brauzer yaddaşına yazmaq mümkün olmadı.');return}
  refresh();return true
 }
@@ -55,17 +124,26 @@ const months='Yanvar Fevral Mart Aprel May İyun İyul Avqust Sentyabr Oktyabr N
 function play(i){
  const title=items[i][1]
  if(i===0)return album()
- if(i===1)return quiz()
- if(i===2)return ask(title,'İlin ən gülməli səhnəsini yazın.',a=>ask(title,'Bəs ən romantik anı?',b=>save(i,'😂 '+a+'\n❤️ '+b)))
- if(i===3)return ask(title,'Bir-birinizə danışın. Bu il hansı kiçik jest sizi ən çox sevindirdi?',v=>save(i,v))
- const q=i===4?'Sevgilinə bir məktub yaz.':'Bir il sonra özünüzə nə demək istəyirsən? Cavablar bu brauzerdə açıq mətn kimi saxlanır.'
+ if(i===1)return quizMenu()
+ if(i===2)return cinema()
+ if(i===3){
+  const love='Səni çox sevirəm ❤️'
+  show(title,love)
+  if(!data[i])action('Yolkaya as',()=>save(i,love))
+  else{
+   if(data[i]!==love)action('Əvvəlki cavabı oxu',()=>review(i))
+   action('Yolkaya bax',treeMenu)
+  }
+  return
+ }
+ const q=i===4?'Bu il necə keçdi? 1 cümlə ilə yaz.':'Bir il sonra özünüzə nə demək istəyirsən? 1 cümlə ilə yaz. Cavablar bu brauzerdə açıq mətn kimi saxlanır.'
  ask('Alina',q,a=>{
   show(title,'Ekranı Yunisə ötür.')
   action('Hazıram',()=>ask('Yunis',q,b=>{
    const result='Alina ♥ '+a+'\n\nYunis ♥ '+b
    show(title,i===5?'Kapsul '+(+year.value+1)+'-ci ilin əvvəlində açılacaq.':result)
 
-   action(i===5?'Kapsulu bağla':'Bəzəyi as',()=>save(i,result))
+   action(i===5?'Kapsulu bağla və yolkaya as':'Yolkaya as',()=>save(i,result))
   }))
  })
 }
@@ -91,6 +169,7 @@ function puzzle(url,back){
  action('Geri',()=>{back()})
 }
 function review(i){
+ if(i===2)return cinema()
  if(i===0&&data.pages)return album()
  show(items[i][1],i===5&&+year.value>=new Date().getFullYear()?'Kapsul bağlıdır ♥':data[i])
 }
@@ -126,11 +205,18 @@ const prompts=[
 function album(){
  const pages=data.pages||{}
  show('12 ayımız',Object.keys(pages).length+' / 12 dayanacaq  ·  Bir ay seçin')
+ modal.classList.add('winter')
  const map=add('div','');map.className='map'
  months.forEach((name,i)=>{
   const b=document.createElement('button')
   b.textContent=(pages[i]?'✓ ':seasons[i]+' ')+name
   if(pages[i])b.className='visited'
+  const pictures=pages[i]?.photos||(pages[i]?.photo?[pages[i].photo]:[])
+  if(pictures.length){
+   const cover=new Image()
+   cover.src=pictures[0];cover.alt='';b.prepend(cover)
+   const badge=document.createElement('small');badge.textContent='▣ '+pictures.length;b.append(badge)
+  }
   b.onclick=()=>month(i)
   map.append(b)
  })
@@ -138,38 +224,90 @@ function album(){
 }
 function month(i){
  const draft={...data.pages?.[i]}
+ const photos=draft.photos=[...(draft.photos||(draft.photo?[draft.photo]:[]))]
+ delete draft.photo
+ function zoom(k){
+  show(months[i]+'  ·  '+(k+1)+' / '+photos.length)
+  modal.classList.add('winter','zoomed')
+  const photo=add('img','');photo.src=photos[k];photo.alt=months[i]+' '+(k+1)
+  const move=d=>zoom((k+photos.length+d)%photos.length)
+  let start
+  photo.ontouchstart=e=>start=e.touches[0].clientX
+  photo.ontouchend=e=>{
+   const delta=e.changedTouches[0].clientX-start
+   if(Math.abs(delta)>45)move(delta<0?1:-1)
+  }
+  if(photos.length>1)action('←',()=>move(-1))
+  action('Qalereya',edit)
+  if(photos.length>1)action('→',()=>move(1))
+  add('p','')
+  action('🧩 Pazl',()=>puzzle(photos[k],()=>zoom(k)))
+  if(k>0)action('Əvvələ çək',()=>{photos.unshift(...photos.splice(k,1));edit()})
+  action('Çıxar',()=>{photos.splice(k,1);edit()})
+ }
  function edit(){
   show(seasons[i]+' '+months[i],prompts[i])
-  if(draft.photo){
-   add('img','').src=draft.photo
-   action('🧩 Pazlı yığ',()=>puzzle(draft.photo,edit))
-   action('Fotonu çıxar',()=>{delete draft.photo;edit()})
-  }
+  modal.classList.add('winter')
+  const gallery=add('div','');gallery.className='gallery'
+  photos.forEach((url,k)=>{
+   const card=document.createElement('button'),img=new Image()
+   img.src=url;img.alt=months[i]+' '+(k+1)
+   card.append(img,'♥  '+String(k+1).padStart(2,'0'))
+   card.onclick=()=>zoom(k)
+   gallery.append(card)
+  })
   const note=add('textarea','')
   note.rows=3;note.maxLength=600;note.value=draft.note||''
   note.placeholder='Həmin gün…'
   note.oninput=()=>draft.note=note.value
-  add('small','İstəyə görə foto əlavə edin. Kiçildilmiş nüsxəsi bu brauzerdə qalacaq.')
-  const f=add('input','');f.type='file';f.accept='image/*'
+  add('small','Bir neçə foto seçə bilərsiniz. Böyütmək üçün fotoya toxunun. Kiçildilmiş nüsxələr bu brauzerdə saxlanır.')
+  const f=add('input','');f.type='file';f.accept='image/*';f.multiple=true;f.hidden=true;f.id='photos'
+  const pick=add('label',photos.length?'＋ Daha çox foto əlavə et':'📷 Fotolar əlavə et')
+  pick.htmlFor=f.id;pick.className='pick';pick.tabIndex=0
+  pick.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f.click()}}
   f.onchange=async()=>{
    if(!f.files[0])return
    try{
-    const img=await createImageBitmap(f.files[0])
-    const c=document.createElement('canvas'),s=Math.min(img.width,img.height)
-    c.width=c.height=360
-    c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,360,360)
+    busy(true);pick.textContent='Fotolar hazırlanır…'
+    const batch=[]
+    for(const file of f.files){
+    const img=await createImageBitmap(file)
+    const c=document.createElement('canvas'),scale=Math.min(1,640/Math.max(img.width,img.height))
+    c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale))
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
     img.close()
     if(!f.isConnected||!modal.open)return
-    draft.photo=c.toDataURL('image/jpeg',.75);edit()
-   }catch{alert('Foto açılmadı. JPG və ya PNG seçin.')}
+    let compressed=c.toDataURL('image/jpeg',.74)
+    while(compressed.length>54000&&c.width>160&&c.height>160){
+     const copy=document.createElement('canvas')
+     copy.width=c.width;copy.height=c.height;copy.getContext('2d').drawImage(c,0,0)
+     c.width=Math.round(c.width*.8);c.height=Math.round(c.height*.8)
+     c.getContext('2d').drawImage(copy,0,0,c.width,c.height)
+     compressed=c.toDataURL('image/jpeg',.65)
+    }
+    batch.push(compressed)
+    }
+    photos.push(...batch);edit()
+   }catch{if(!f.isConnected||!modal.open)return;edit();alert('Foto açılmadı. JPG və ya PNG seçin.')}finally{busy(false)}
   }
   action('← Aylar',album)
-  action('Yadda saxla ♥',()=>{
-   if(!note.value.trim()&&!draft.photo){note.focus();return}
+  action('Yadda saxla ♥',async()=>{
+   if(!note.value.trim()&&!photos.length){note.focus();return}
    draft.note=note.value.trim()
    const pages={...data.pages,[i]:draft}
    const complete=Object.keys(pages).length===12
    const first=complete&&!data[0]
+   if(window.indexedDB){
+    const y=year.value
+    busy(true)
+    try{
+     await photoStore(y,pages)
+     albums.set(y,pages)
+    }catch(err){
+     alert(err.name==='QuotaExceededError'?'Cihazda boş yer çatmır. Fotoları silmədən yer boşaldın.':'Fotoları saxlamaq alınmadı. Pəncərəni bağlamadan yenidən sınayın.')
+     return
+    }finally{busy(false)}
+   }
    const changes={pages}
    if(complete)changes[0]=months.map((m,k)=>m+' — '+(pages[k].note||'📷')).join('\n')
    if(!persist(changes))return
@@ -178,15 +316,8 @@ function month(i){
  }
  edit()
 }
-const questions=[
- ['İlk kim barışmağa çalışır?','Alina','Yunis','İkimiz də'],
- ['Bir axşam boş vaxtımız olsa…','Film','Gəzinti','Uzun söhbət'],
- ['Kim daha çox şəkil çəkir?','Alina','Yunis','İkimiz də'],
- ['Bu ilin dadı necə idi?','Şirin','Acılı','Şirin-turş'],
- ['Gələn il hara gedək?','Dağlara','Dənizə','Yeni şəhərə']
-]
 const who=['Alina','Yunis','İkimiz də']
-const extraQuestions=[
+const questions=[
  ...[
  '2026-da kim daha çox foto çəkdi','2026-da kim daha çox gecikdi','2026-da kim daha çox sürpriz etdi','2026-da kim daha çox səsli mesaj göndərdi','2026-da kim daha çox yeni yemək sınadı','2026-da kim daha çox darıxdı','2026-da kim daha çox plan qurdu','2026-da kim daha tez yuxuya getdi','2026-da kim daha çox güldürdü','2026-da kim daha çox hədiyyə seçdi',
  'Kim daha tez barışır','Kim film seçməyə daha çox vaxt sərf edir','Kim daha çox naz edir','Kim yeməyini paylaşır','Kim qəfil səyahətə razı olar','Kim daha çox şəkil silir','Kim mahnının sözlərini uydurur','Kim yolkanı daha tez qurmaq istəyir','Kim tarixləri daha yaxşı xatırlayır','Kim daha çox qucaqlayır','Kim daha yaxşı yol tapır','Kim daha tez kövrəlir','Kim gecə qəlyanaltı axtarır','Kim daha yaxşı sirr saxlayır'
@@ -199,33 +330,46 @@ const extraQuestions=[
  ['2026-da hansı anı təkrarlayaq?','İlk görüşümüzü','Ad gününü','Adi bir axşamı'],
  ['2026-nın hansı hissəsi daha gözəl idi?','Əvvəli','Ortası','Sonu'],
  ['2026 albomunun üz qabığı?','Selfi','Gülməli kadr','Gün batımı'],
- ['Gələn il hara gedək?','Dağlara','Dənizə','Yeni şəhərə'],
+ ['Gələn il ilk nə edək?','Ev date','Ev date','Ev date'],
  ['İdeal bazar səhəri?','Yuxu','Səhər yeməyi','Gəzinti'],
- ['Gecə saat 12-də nə edək?','Qucaqlaşaq','Arzu tutaq','Foto çəkək'],
+ ['Gecə saat 12-də nə edək?','Kissing','Kissing & Kissing','Kissing & Kissing & Loving'],
  ['Birlikdə nə öyrənək?','Rəqs','Yemək bişirmək','Yeni dil'],
  ['İki nəfərlik menyu?','Pizza','Suşi','Kabab'],
  ['Qarlı gecədə nə içək?','Çay','Kakao','Qəhvə'],
- ['Bizə hansı ev yaraşar?','Dağ evi','Şəhər mənzili','Sahil evi'],
- ['Ən gözəl hədiyyə?','Məktub','Səyahət','Əl işi']
+ ['Gələn il məni ən çox öp...','Dodaq','Boyun','😉'],
+ ['Ən gözəl hədiyyə?','Qulaqlıq','Saroçka','Merrick']
 ]
 
-function quiz(round=0,answers=[],deck=questions){
+function quizMenu(){
+ show(items[1][1],'Bir telefon, iki oyunçu ♥\nAlina cavabı seçir və telefonu Yunisə ötürür. Hər iki cavab yalnız Yunis seçimini edəndən sonra görünür.')
+ for(const size of [5,10,questions.length]){
+  action(size+' sual',()=>{
+   const pool=questions.slice(),deck=[]
+   while(deck.length<size)deck.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+   quiz(deck)
+  })
+ }
+ if(data[1])action('Son nəticə',()=>review(1))
+}
+function quiz(deck,answers=[]){
+ const round=answers.length
  const [q,...choices]=deck[round]
  function choose(name,done){
-  show(name+' · '+(round+1)+'/5',q)
+  show(name+' · '+(round+1)+' / '+deck.length,q)
   choices.forEach(v=>action(v,()=>done(v)))
  }
  choose('Alina',a=>{
-  show('Yunisin növbəsidir','Cavab gizlədildi. Ekranı Yunisə ötür.')
-  action('Hazıram',()=>choose('Yunis',b=>{
+  show('Yunisin növbəsidir','Cavab gizlədildi. Telefonu Yunisə ötür.')
+  action('Yunis · Hazıram',()=>choose('Yunis',b=>{
    const text=q+'\nAlina · '+a+'   ♥   Yunis · '+b
    const all=answers.concat({text,match:a===b})
-   const result=all.filter(v=>v.match).length*20+'% uyğunluq'
    show(a===b?'♥ Couple Goals ♥':'İki fərqli seçim',text)
-   if(round<4)action('Növbəti sual →',()=>quiz(round+1,all,deck))
+   if(a===b)heading.classList.add('goals')
+   if(all.length<deck.length)action('Telefonu Alinaya ötür →',()=>quiz(deck,all))
    else{
+    const result=Math.round(all.filter(v=>v.match).length*100/deck.length)+'% uyğunluq'
     add('p',result)
-    action('Bəzəyi as',()=>save(1,result+'\n\n'+all.map(v=>v.text).join('\n\n')))
+    action('Nəticəni saxla ♥',()=>save(1,result+'\n\n'+all.map(v=>v.text).join('\n\n')))
    }
   }))
  })
@@ -233,11 +377,16 @@ function quiz(round=0,answers=[],deck=questions){
 var timer
 modal.addEventListener('close',()=>{if(!modal.open)clearTimeout(timer)})
 function movie(i,onlyAlbum=false,auto=true){
- const frames=months.flatMap((m,k)=>data.pages?.[k]?[{title:seasons[k]+' '+m,...data.pages[k]}]:[])
+ const frames=months.flatMap((m,k)=>{
+  const page=data.pages?.[k]
+  if(!page)return []
+  return (page.photos?.length?page.photos:[page.photo]).map(photo=>({title:seasons[k]+' '+m,note:page.note,photo}))
+ })
  if(!onlyAlbum)for(const k of data.pages?[2,3,4]:[0,2,3,4])frames.push({title:items[k][1],note:data[k]})
  const frame=frames[i]
  clearTimeout(timer)
  show(frame.title,frame.note||'')
+ modal.classList.add('winter','zoomed')
  if(frame.photo)add('img','').src=frame.photo
  add('p',(i+1)+' / '+frames.length)
  if(i)action('←',()=>movie(i-1,onlyAlbum,false))
@@ -251,90 +400,79 @@ function movie(i,onlyAlbum=false,auto=true){
 
 
 
-let poll
-function duet(){
- if(!['3028','3029','3030'].includes(location.port)){
-  show('Eyni fikirdəyik?', 'Bir telefonda növbə ilə oynayın. Hər turda 40 sualdan 5-i seçilir.')
-  action('Başlayaq ♥',()=>{
-   const pool=extraQuestions.slice(),deck=[]
-   while(deck.length<5)deck.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0])
-   quiz(0,[],deck)
+const films=['Project Hail Mary','The Elephant Man','Insomnia','The Odyssey','Resident Evil','Spider-Man: Brand New Day','Ebenezer','You Can See Everything','Obitus','The Zone of Interest','The Invite','Dune: Part Three','Backrooms','The Debut','The Nightmare Before Christmas']
+const posters=["https://upload.wikimedia.org/wikipedia/en/3/3b/Project_Hail_Mary_poster.jpg","https://upload.wikimedia.org/wikipedia/en/2/27/TheElephantManposter.jpg","https://upload.wikimedia.org/wikipedia/en/7/7c/Insomnia2002Poster.jpg","https://upload.wikimedia.org/wikipedia/en/9/90/The_Odyssey_%282026_film%29_poster.jpg","https://upload.wikimedia.org/wikipedia/en/3/3c/Resident_Evil_2026_film_poster.png","https://upload.wikimedia.org/wikipedia/en/9/9a/Spider-Man_Brand_New_Day_poster.jpg","https://upload.wikimedia.org/wikipedia/en/c/ca/Ebenezer_poster.jpg","https://upload.wikimedia.org/wikipedia/en/9/9d/You_Can_See_Everything_poster.jpeg","https://www.ihorrordb.com/news/wp-content/uploads/2026/09/obitus-poster.jpg","https://upload.wikimedia.org/wikipedia/en/2/24/The_Zone_of_Interest_film_poster.jpg","https://upload.wikimedia.org/wikipedia/en/f/f9/The_Invite_poster.jpg","https://upload.wikimedia.org/wikipedia/en/7/7b/Dune_Part_Three_poster.jpg","https://upload.wikimedia.org/wikipedia/en/3/3d/Backrooms_%28film%29_poster.jpg","https://upload.wikimedia.org/wikipedia/en/7/73/The_Debut_poster.jpeg","https://upload.wikimedia.org/wikipedia/en/9/9a/The_nightmare_before_christmas_poster.jpg"]
+const awards=[
+ 'Ən yaxşı aktyor performansı',
+ 'Ən yaxşı aktrisa performansı',
+ 'Ən bombastik səs award',
+ 'Ən pik musiqilər olan kino',
+ 'İzləyərkən ən çox öpüşdüyümüz film',
+ 'Alinanın Yunisi ən çox qucaqladığı film',
+ 'Ən yaxşı rejissor performansı',
+ 'Ən overrated film',
+ 'Ən underrated film',
+ 'Gözləntinin altında qalan',
+ 'BEST PİKÇIR'
+]
+function poster(index){
+ const img=document.createElement('img')
+ img.className='poster'
+ img.alt=films[index]
+ img.referrerPolicy='no-referrer'
+ img.src=posters[index]
+ return img
+}
+function cinema(){
+ const names=['Alina','Yunis']
+ let rounds=data.awardDraft||[]
+ function open(title,msg){
+  show(title,msg)
+  modal.classList.add('cinema')
+ }
+ function pair(votes){
+  const row=add('div','');row.className='winners'
+  votes.forEach((id,i)=>{
+   const card=document.createElement('div')
+   card.append(names[i],poster(id),films[id]);row.append(card)
   })
-  if(data[1])action('Son nəticə',()=>review(1))
-  add('p','İki telefonda eyni anda oynamaq üçün kompüterdə WiFi.cmd faylını başladın və hər iki telefonda orada göstərilən ünvanı açın.')
-  return
  }
- show('Eyni fikirdəyik?', 'Hərəniz öz telefonunuzda profilinizə daxil olun. Hər sual üçün 10 saniyəniz var.')
- const root=add('div','')
- const api=location.port==='3028'?'http://127.0.0.1:3029/duet':'/duet'
- let account=JSON.parse(sessionStorage.getItem('pair')||'null')
- let last='',busy=false
- const active=()=>root.isConnected&&modal.open
- const element=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;root.append(e);return e}
- const btn=(t,fn)=>{const b=element('button',t);b.onclick=fn;return b}
- function logout(){sessionStorage.removeItem('pair');duet()}
- async function send(op='state',params={}){
-  if(!active())return
-  if(busy){if(op!=='state')setTimeout(()=>send(op,params),50);return}
-  busy=true;clearTimeout(poll)
-  try{
-   const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({year:year.value,token:account?.token,op,...params}),signal:AbortSignal.timeout(3500)})
-   if(!active())return
-   if(res.status===429){status.textContent='Bir dəqiqə sonra yenidən yoxlayın.';return}
-   if(res.status===401){
-    if(account)return logout()
-    status.textContent='Profil kodunu yoxlayın.';return
+ function choose(player,first){
+  const n=rounds.length
+  open(awards[n],(n+1)+' / '+awards.length+'  ·  '+names[player]+', filmi seç')
+  const grid=add('div','');grid.className='films'
+  films.forEach((title,i)=>{
+   const b=document.createElement('button')
+   b.append(poster(i),title);grid.append(b)
+   b.onclick=()=>{
+    if(!player){
+     show('Seçim gizlədildi','Telefonu Yunisə ötür.')
+     action('Yunis · Hazıram',()=>choose(1,i))
+     return
+    }
+    const votes=[first,i],next=[...rounds,votes]
+    const end=next.length===awards.length
+    const changes={awardDraft:end?null:next}
+    if(end){
+     changes.awardResults=next
+     changes[2]=next.map((v,k)=>awards[k]+'\n'+v.map((id,j)=>names[j]+' ♥ '+films[id]).join('\n')).join('\n\n')
+     if(!data.awardResults&&data[2])changes.previousFilm=data[2]
+    }
+    if(!persist(changes))return
+    rounds=next
+    open(awards[n],first===i?'♥ Couple Goals ♥':'İkinizin seçimi')
+    pair(votes)
+    action(end?'🏆 Bütün nəticələr':'Növbəti kateqoriya →',()=>end?results():choose(0))
    }
-   if(!res.ok)throw Error()
-   const state=await res.json()
-   if(!active())return
-   if(op==='login'){
-    sessionStorage.setItem('pair',JSON.stringify(state));return duet()
-   }
-   render(state)
-   poll=setTimeout(()=>send(),250)
-  }catch{
-   if(active()){root.replaceChildren();element('p','Lokal oyun serverinə qoşulmaq alınmadı.');btn('Yenidən yoxla',duet)}
-  }finally{busy=false}
+  })
  }
- const status=element('small','')
- if(!account){
-  const input=element('input','');input.type='password';input.inputMode='numeric';input.placeholder='Şəxsi giriş kodu'
-  for(const name of ['Alina','Yunis'])btn(name+' kimi daxil ol',()=>send('login',{name,pin:input.value}))
-  btn('Bir ekranda növbə ilə oyna',()=>quiz())
-  if(data[1])btn('Son nəticə',()=>review(1))
- }else send()
- function render({phase,index,total,ready,mine,left,q,history}){
-  const id=[phase,index,ready,mine,phase==='play'&&left>10000].join()
-  if(id===last&&phase==='play'&&left<=10000)root.querySelector('h2').textContent=Math.max(0,Math.ceil(left/1000))+' san'
-  if(id===last)return
-  last=id;root.replaceChildren()
-  element('b',account.name+'  ·  '+Math.max(0,index+1)+' / '+total)
-  const readyUp=t=>ready?element('p','Digər oyunçunu gözləyirik…'):btn(t,()=>send('ready',{index}))
-  if(phase==='wait'){
-   element('p','Hər ikiniz hazır olanda vaxt başlayacaq.')
-   readyUp('Hazıram ♥')
-  }else if(phase==='play'){
-   if(left>10000){element('p','Hazırlaşın…');return}
-   element('h2',Math.max(0,Math.ceil(left/1000))+' san')
-   element('p',q[0])
-   if(mine===null)q.slice(1).forEach((v,choice)=>btn(v,()=>send('answer',{index,choice})))
-   else element('p','✓ '+q[mine+1]+' · Cavabın qəbul edildi')
-  }else{
-   const result=history.at(-1)
-   const title=element('h2',result.match?'♥ Couple Goals ♥':'Bu dəfə fərqli oldu')
-   if(result.match)title.className='goals'
-   element('p',result.text)
-   const score=history.filter(a=>a.match).length
-   const summary=score+' / '+history.length+'  ·  '+Math.round(score/history.length*100)+'% uyğunluq'
-   element('p',summary)
-   if(history.length===total){
-    const report=summary+'\n\n'+history.map(a=>a.text).join('\n\n')
-    if(data[1]!==report)persist({1:report})
-    btn('Otağa qayıt',()=>{modal.close();if(count===6)finale()})
-    readyUp('Yenidən oyna')
-   }else readyUp('Növbəti sual →')
-  }
-  if(phase!=='play'){element('br','');btn('Profildən çıx',logout)}
+ function results(){
+  const saved=data.awardResults
+  open('🏆 Film mükafatları',saved.filter(([a,b])=>a===b).length+' / '+awards.length+' eyni seçim')
+  saved.forEach((v,k)=>{add('h3',awards[k]);pair(v)})
+  action('Yenidən seçək',()=>{rounds=[];choose(0)})
+  action('Davam et',()=>count===6&&!win?finale():modal.close())
  }
+ if(!rounds.length&&data.awardResults)results()
+ else choose(0)
 }
