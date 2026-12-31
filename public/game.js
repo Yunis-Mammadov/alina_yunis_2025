@@ -187,6 +187,63 @@ function archive(){
  if(location.port==='3030')a.remove()
  for(let i=0;i<6;i++)if(data[i])action(items[i][1],()=>review(i))
  add('p','Xatirələr yalnız bu brauzerdə saxlanır. Yedək faylı bağlı kapsulu da açıq mətnlə ehtiva edir.')
+ if(data.pages)action('Yalnız albomu yüklə',()=>{
+  const link=document.createElement('a')
+  link.download='albom-'+year.value+'.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({year:year.value,pages:data.pages})],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ })
+ const file=add('input','')
+ file.type='file';file.accept='.json';file.hidden=true
+ action('Albomu bərpa et',()=>file.click())
+ file.onchange=async()=>{
+  const y=year.value
+  if(!file.files.length)return
+  try{
+   const imported=JSON.parse(await file.files[0].text())
+   if(!file.isConnected||!modal.open)return
+   if(String(imported.year)!==y)throw Error('İl uyğun gəlmir.')
+   const pages=imported.pages
+   const keys=Object.keys(pages)
+   if(!keys.length||keys.some(k=>!/^([0-9]|10|11)$/.test(k)))throw Error('Albom uyğun gəlmir.')
+   let total=0
+   const clean={}
+   for(const k of keys){
+    const {note='',photos=[]}=pages[k]
+    if(typeof note!=='string'||!Array.isArray(photos)||photos.some(url=>typeof url!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)))throw Error('Foto formatı uyğun gəlmir.')
+    clean[k]={note,photos}
+    total+=photos.length
+   }
+   if(data.pages&&Object.keys(data.pages).length)return show('Albom doludur','Mövcud fotolar qorundu.')
+   show('Albomu bərpa et',y+' · '+keys.length+' ay · '+total+' foto. Fotolar bu brauzerdə saxlanacaq.')
+   action('Albomu köçür',async()=>{
+    busy(true)
+    try{
+     await photoStore(y,clean)
+     albums.set(y,clean)
+     const changes={}
+     if(keys.length===12)changes[0]=months.map((m,i)=>m+' — '+(clean[i].note||'📷')).join('\n')
+     if(persist(changes))album()
+    }catch{alert('Albom saxlanmadı. Yedək faylını saxlayın.')}
+    finally{busy(false)}
+   })
+  }catch{alert('Albomu oxumaq alınmadı. Seçilmiş ili və faylı yoxlayın.')}
+ }
+ action('Nəticələri sıfırla',()=>{
+  show('Nəticələri sıfırla',year.value+' · Məktublar, kapsul, oyun nəticələri və final silinəcək. Albom və ay qeydləri qalacaq.')
+  action('Geri',archive)
+  action('Albom qalsın, nəticələri sil',()=>{
+   const record={}
+   if(data.pages){
+    if(albums.has(year.value))record.hasAlbum=true
+    else record.pages=data.pages
+    if(data[0])record[0]=data[0]
+   }
+   localStorage.setItem('biz-'+year.value,JSON.stringify(record))
+   refresh();modal.close()
+  })
+ })
  action('Bu ili yüklə',()=>{
  const link=document.createElement('a')
  link.download='biz-'+year.value+'.json'
