@@ -58,6 +58,7 @@ let data,count=0,win=false
 function refresh(){
  data=read(year.value)
  if(albums.has(year.value))data.pages=albums.get(year.value)
+ if(data.pages&&!albumComplete(data.pages)){delete data[0];delete data.final}
  count=items.filter((_,i)=>data[i]).length
  win=!!data.final
  score.textContent=count+' / 6 bəzək'
@@ -234,6 +235,8 @@ function archive(){
     const {note='',photos=[]}=pages[k]
     if(typeof note!=='string'||!Array.isArray(photos)||photos.some(url=>typeof url!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url)))throw Error('Foto formatı uyğun gəlmir.')
     clean[k]={note,photos}
+    const shot=pages[k].lastShot
+    if(k==='11'&&typeof shot==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(shot))clean[k].lastShot=shot
     total+=photos.length
    }
    if(data.pages&&Object.keys(data.pages).length)return show('Albom doludur','Mövcud fotolar qorundu.')
@@ -244,7 +247,7 @@ function archive(){
      await photoStore(y,clean)
      albums.set(y,clean)
      const changes={}
-     if(keys.length===12)changes[0]=months.map((m,i)=>m+' — '+(clean[i].note||'📷')).join('\n')
+     if(albumComplete(clean))changes[0]=months.map((m,i)=>m+' — '+(clean[i].note||'📷')).join('\n')
      if(persist(changes))album()
     }catch{alert('Albom saxlanmadı. Yedək faylını saxlayın.')}
     finally{busy(false)}
@@ -280,16 +283,24 @@ const prompts=[
  'Ən çox nəyə güldük?', 'Hansı mənzərəni unutmadın?', 'Bir-birimizə necə dəstək olduq?',
  'Ən rahat axşamımız necə keçdi?', 'Bu ay nəyə görə minnətdarıq?', 'Bu ildən özümüzlə nə aparırıq?'
 ]
+function albumComplete(pages){
+ return Object.keys(pages).length===12&&!!pages[11]?.lastShot
+}
+function picturesOf(page){
+ const list=page?.photos||(page?.photo?[page.photo]:[])
+ return page?.lastShot?[...list,page.lastShot]:list
+}
 function album(){
  const pages=data.pages||{}
- show('12 ayımız',Object.keys(pages).length+' / 12 dayanacaq  ·  Bir ay seçin')
+ show('12 ayımız',Object.keys(pages).length===12&&!pages[11]?.lastShot?'Son bir foto qaldı ♥ Dekabrda kameraya toxunun.':Object.keys(pages).length+' / 12 dayanacaq  ·  Bir ay seçin')
  modal.classList.add('winter')
  const map=add('div','');map.className='map'
  months.forEach((name,i)=>{
   const b=document.createElement('button')
   b.textContent=(pages[i]?'✓ ':seasons[i]+' ')+name
-  if(pages[i])b.className='visited'
-  const pictures=pages[i]?.photos||(pages[i]?.photo?[pages[i].photo]:[])
+  if(i===11&&!pages[i]?.lastShot)b.textContent='📷 Dekabr'
+  else if(pages[i])b.className='visited'
+  const pictures=picturesOf(pages[i])
   if(pictures.length){
    const cover=new Image()
    cover.src=pictures[0];cover.alt='';b.prepend(cover)
@@ -299,6 +310,22 @@ function album(){
   map.append(b)
  })
  if(Object.keys(pages).length)action('▶ Xatirələri izlə',()=>movie(0,true))
+}
+async function resizePhoto(file){
+    const img=await createImageBitmap(file)
+    const c=document.createElement('canvas'),scale=Math.min(1,640/Math.max(img.width,img.height))
+    c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale))
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+    img.close()
+    let compressed=c.toDataURL('image/jpeg',.74)
+    while(compressed.length>54000&&c.width>160&&c.height>160){
+     const copy=document.createElement('canvas')
+     copy.width=c.width;copy.height=c.height;copy.getContext('2d').drawImage(c,0,0)
+     c.width=Math.round(c.width*.8);c.height=Math.round(c.height*.8)
+     c.getContext('2d').drawImage(copy,0,0,c.width,c.height)
+     compressed=c.toDataURL('image/jpeg',.65)
+    }
+    return compressed
 }
 function month(i){
  const draft={...data.pages?.[i]}
@@ -334,6 +361,46 @@ function month(i){
    card.onclick=()=>zoom(k)
    gallery.append(card)
   })
+  if(i===11){
+   const camera=add('input','')
+   camera.type='file';camera.accept='image/*';camera.setAttribute('capture','user');camera.hidden=true
+   camera.onchange=()=>capture(camera)
+   const slot=document.createElement('button')
+   slot.className='lastShot'
+   gallery.append(slot)
+   if(draft.lastShot){
+    const cover=new Image();cover.src=draft.lastShot;cover.alt='İlin son fotosu'
+    slot.append(cover,'♥ İlin son fotosu')
+    slot.onclick=()=>preview(draft.lastShot,true)
+   }else{
+    slot.append('📷',' İlin son fotosunu çək')
+    slot.onclick=()=>camera.click()
+    const jump=add('button','📷 Bugünkü fotomuz')
+    gallery.before(jump)
+    jump.onclick=slot.onclick
+   }
+   function preview(url,saved=false){
+    show('İlin son fotosu ♥',months[i]+' · '+year.value)
+    modal.classList.add('winter','zoomed')
+    add('img','').src=url
+    const again=add('input','')
+    again.type='file';again.accept='image/*';again.hidden=true;again.setAttribute('capture','user')
+    again.onchange=()=>capture(again)
+    if(!saved)action(Object.keys({...data.pages,11:draft}).length===12?'🎄 Yolkaya as':'Fotonu saxla ♥',()=>saveMonth(url))
+    else action('🧩 Pazl',()=>puzzle(url,()=>preview(url,true)))
+    action('📷 Yenidən çək',()=>again.click())
+    action('Geri',edit)
+   }
+   async function capture(input){
+    if(!input.files[0])return
+    busy(true)
+    try{
+     const url=await resizePhoto(input.files[0])
+     if(input.isConnected&&modal.open)preview(url)
+    }catch{alert('Foto açılmadı. Yenidən çəkin.')}
+    finally{busy(false);input.value=''}
+   }
+  }
   const note=add('textarea','')
   note.rows=3;note.maxLength=600;note.value=draft.note||''
   note.placeholder='Həmin gün…'
@@ -349,31 +416,19 @@ function month(i){
     busy(true);pick.textContent='Fotolar hazırlanır…'
     const batch=[]
     for(const file of f.files){
-    const img=await createImageBitmap(file)
-    const c=document.createElement('canvas'),scale=Math.min(1,640/Math.max(img.width,img.height))
-    c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale))
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
-    img.close()
+    batch.push(await resizePhoto(file))
     if(!f.isConnected||!modal.open)return
-    let compressed=c.toDataURL('image/jpeg',.74)
-    while(compressed.length>54000&&c.width>160&&c.height>160){
-     const copy=document.createElement('canvas')
-     copy.width=c.width;copy.height=c.height;copy.getContext('2d').drawImage(c,0,0)
-     c.width=Math.round(c.width*.8);c.height=Math.round(c.height*.8)
-     c.getContext('2d').drawImage(copy,0,0,c.width,c.height)
-     compressed=c.toDataURL('image/jpeg',.65)
-    }
-    batch.push(compressed)
     }
     photos.push(...batch);edit()
    }catch{if(!f.isConnected||!modal.open)return;edit();alert('Foto açılmadı. JPG və ya PNG seçin.')}finally{busy(false)}
   }
   action('← Aylar',album)
-  action('Yadda saxla ♥',async()=>{
-   if(!note.value.trim()&&!photos.length){note.focus();return}
+  action('Yadda saxla ♥',()=>saveMonth())
+  async function saveMonth(shot=draft.lastShot){
+   if(!note.value.trim()&&!photos.length&&!shot){note.focus();return}
    draft.note=note.value.trim()
-   const pages={...data.pages,[i]:draft}
-   const complete=Object.keys(pages).length===12
+   const pages={...data.pages,[i]:shot?{...draft,lastShot:shot}:draft}
+   const complete=albumComplete(pages)
    const first=complete&&!data[0]
    if(window.indexedDB){
     const y=year.value
@@ -389,8 +444,14 @@ function month(i){
    const changes={pages}
    if(complete)changes[0]=months.map((m,k)=>m+' — '+(pages[k].note||'📷')).join('\n')
    if(!persist(changes))return
-   if(first){modal.close();if(count===6)finale()}else album()
-  })
+   if(first){
+    if(count===6)finale()
+    else{
+     show('🎄 Bəzək yolkaya asıldı!','Bir il də biz ♥')
+     action('Yolkaya bax',()=>modal.close())
+    }
+   }else album()
+  }
  }
  edit()
 }
@@ -458,7 +519,8 @@ function movie(i,onlyAlbum=false,auto=true){
  const frames=months.flatMap((m,k)=>{
   const page=data.pages?.[k]
   if(!page)return []
-  return (page.photos?.length?page.photos:[page.photo]).map(photo=>({title:seasons[k]+' '+m,note:page.note,photo}))
+  const pics=picturesOf(page)
+  return (pics.length?pics:[undefined]).map(photo=>({title:seasons[k]+' '+m,note:page.note,photo}))
  })
  if(!onlyAlbum)for(const k of data.pages?[2,3,4]:[0,2,3,4])frames.push({title:items[k][1],note:data[k]})
  const frame=frames[i]
