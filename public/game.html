@@ -1,4 +1,4 @@
-<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bir il də biz ♥</title>
+<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/gif" href="/couple.gif"><title>Bir il də biz ♥</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at center,#472036,#190f23 73%);color:#ffefda;font:16px system-ui;text-align:center;min-height:100vh;padding:3vh 4vw}
 main{max-width:1040px;margin:auto}header,footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -64,9 +64,24 @@ dialog.cinema{width:min(920px,96vw)}
 .winter .gallery img{width:100%;max-width:none;aspect-ratio:1;object-fit:cover;margin:0 0 6px;border:0;border-radius:2px}
 .winter.zoomed img{max-width:100%;width:auto;max-height:56dvh;object-fit:contain;touch-action:pan-y}
 .winter textarea{background:#fff5e6;color:#332635}
-.winter .pick{background:#174844;border:1px dashed #ffda92}#tree{left:16.5%;top:40%;width:19%;height:52%;padding:0}#tree:after{display:none}#tree:hover{background:#ffcf8610}</style>
-<main><header><b>ALİNA ♥ YUNİS</b><h1>Bir il də biz</h1><div><select id="year" aria-label="İl"></select><button onclick="archive()">Arxiv</button></div></header>
+.winter .pick{background:#174844;border:1px dashed #ffda92}#tree{left:16.5%;top:40%;width:19%;height:52%;padding:0}#tree:after{display:none}#tree:hover{background:#ffcf8610}#unlock{max-width:360px;margin:10vh auto;padding:26px 18px;border:1px solid #98585b;background:#321b30;border-radius:22px}
+#unlock img{width:108px;image-rendering:pixelated;border-radius:24px}
+#unlock h1{font-size:38px;margin:12px 0 20px}
+#unlock input{text-align:center;letter-spacing:.5em;font-size:24px;background:#fff1d8;margin:20px 0}
+#unlock button{background:#8a3947;width:100%;margin:0}
+#unlock output{display:block;margin-top:10px;color:#ffcf86}
+#tiles{display:grid;gap:2px;width:100%;margin:auto}
+#tiles button{padding:0;margin:0;min-height:0;min-width:0;border:0;border-radius:2px}</style>
+<form id="unlock">
+<img src="couple.gif" alt="Alina və Yunis" width="108" height="108">
+<h1>Bir il də biz</h1>
+<label for="code">Dörd rəqəmli PIN kodunu daxil et</label>
+<input id="code" type="password" autocomplete="off" inputmode="numeric" required maxlength="4" pattern="[0-9]{4}" placeholder="••••">
+<button type="submit">Otağa gir ♥</button>
+<output aria-live="polite"></output>
+</form>
+<main hidden><header><b>ALİNA ♥ YUNİS</b><h1>Bir il də biz</h1><div><select id="year" aria-label="İl"></select><button aria-label="Kilidlə" onclick="location.reload()">🔒</button><button onclick="archive()">Arxiv</button></div></header>
 <section id="room"><canvas id="art" width="360" height="200"></canvas></section>
 <footer><b id="score"></b><small>Əşya seçin, xatirənizi bölüşün və yolkanı bəzəyin.</small><button onclick="finale()">★ Final</button></footer><nav id="activities"></nav></main>
 <dialog id="modal"><button id="close" onclick="modal.close()">×</button><h2 id="heading"></h2><div id="bodyText"></div></dialog>
-<script src="scene.js"></script><script src="game.js"></script></html>
+<script src="scene.js"></script><script src="lock.js"></script></html>

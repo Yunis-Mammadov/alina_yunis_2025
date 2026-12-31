@@ -150,22 +150,35 @@ function play(i){
 function puzzle(url,back){
  show('Foto pazlı','İki hissəyə toxunub yerlərini dəyişin.')
  const grid=add('div','')
- grid.style.cssText='display:grid;grid-template-columns:1fr 1fr'
- let order=[2,0,3,1],first=null
+ grid.id='tiles'
+ let cols=4,rows=2
+ const image=new Image()
+ image.onload=()=>{
+  const ratio=image.naturalWidth/image.naturalHeight
+  if(ratio<1){cols=2;rows=4}
+  grid.style.aspectRatio=String(ratio)
+  grid.style.maxWidth=(ratio*54)+'vh'
+  draw()
+ }
+ grid.style.aspectRatio='1'
+ let order=[5,2,7,0,6,3,1,4],first=null
  function draw(){
+  grid.style.gridTemplateColumns='repeat('+cols+',1fr)'
+  grid.style.gridTemplateRows='repeat('+rows+',1fr)'
   grid.replaceChildren()
   order.forEach((v,k)=>{
    const tile=document.createElement('button');grid.append(tile)
-   tile.style.cssText='aspect-ratio:1;background:url("'+url+'") '+v%2*100+'% '+Math.floor(v/2)*100+'% / 200% 200%'
+   tile.setAttribute('aria-label','Hissə '+(k+1))
+   tile.style.background='url("'+url+'") '+(v%cols*100/(cols-1))+'% '+(Math.floor(v/cols)*100/(rows-1))+'% / '+cols*100+'% '+rows*100+'%'
    tile.onclick=()=>{
     if(first===null){first=k;tile.style.outline='3px solid gold';return}
     ;[order[first],order[k]]=[order[k],order[first]]
     first=null;draw()
-    if(order.join('')==='0123'){grid.style.pointerEvents='none';action('Alındı! ♥',()=>{back()})}
+    if(order.join('')==='01234567'){grid.style.pointerEvents='none';action('Alındı! ♥',()=>{back()})}
    }
   })
  }
- draw()
+ image.src=url
  action('Geri',()=>{back()})
 }
 function review(i){
